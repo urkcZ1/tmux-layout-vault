@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Default two-window shell layout",
+  "session": "base",
+  "windows": [
+    {
+      "name": "shell",
+      "command": "exec ${SHELL:-/bin/sh}"
+    },
+    {
+      "name": "logs",
+      "command": "tail -n 40 /var/log/syslog 2>/dev/null || exec ${SHELL:-/bin/sh}"
+    }
+  ]
+}
