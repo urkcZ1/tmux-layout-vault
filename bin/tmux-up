@@ -1,0 +1,119 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+script_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=../lib/layouts.sh
+source "${script_dir}/../lib/layouts.sh"
+
+usage() {
+  cat <<'USAGE'
+Usage: bin/tmux-up --layout NAME [--session NAME] [--dry-run]
+       bin/tmux-up --list
+
+Options:
+  --layout NAME   layout file under layouts/, without .yaml
+  --session NAME  override the session name from the layout
+  --dry-run       print tmux commands without starting a server
+  --list          list available layout names
+  -h, --help      show this message
+USAGE
+}
+
+layout=""
+session=""
+dry_run=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --layout)
+      [ "$#" -ge 2 ] || die "--layout needs a value"
+      layout="$2"
+      shift 2
+      ;;
+    --session)
+      [ "$#" -ge 2 ] || die "--session needs a value"
+      session="$2"
+      shift 2
+      ;;
+    --dry-run)
+      dry_run=1
+      shift
+      ;;
+    --list)
+      list_layouts
+      exit 0
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      die "unknown argument: $1"
+      ;;
+  esac
+done
+
+[ -n "$layout" ] || die "--layout is required"
+validate_layout_name "$layout"
+
+layout_file="$(layout_root)/layouts/${layout}.yaml"
+rows="$(parse_layout "$layout")"
+session_name="${session:-$(python3 - "$layout_file" <<'PY'
+import json
+import sys
+
+with open(sys.argv[1], encoding="utf-8") as handle:
+    print(json.load(handle)["session"])
+PY
+)}"
+
+safe_session() {
+  case "$1" in
+    ''|*[!A-Za-z0-9_.-]*) die "invalid session name: $1" ;;
+  esac
+}
+
+safe_session "$session_name"
+
+if [ "$dry_run" -eq 1 ]; then
+  first=1
+  while IFS=$'\t' read -r _ _ window command; do
+    [ -n "$window" ] || continue
+    if [ "$first" -eq 1 ]; then
+      printf 'tmux new-session -d -s %q -n %q' "$session_name" "$window"
+      first=0
+    else
+      printf 'tmux new-window -t %q -n %q' "${session_name}:" "$window"
+    fi
+    if [ -n "$command" ]; then
+      printf ' %q' "$command"
+    fi
+    printf '\n'
+  done <<< "$rows"
+  printf 'tmux attach -t %q\n' "$session_name"
+  exit 0
+fi
+
+command -v tmux >/dev/null 2>&1 || die "tmux is not installed"
+
+if tmux has-session -t "$session_name" 2>/dev/null; then
+  printf 'session already exists: %s\n' "$session_name"
+  printf 'tmux attach -t %s\n' "$session_name"
+  exit 0
+fi
+
+first=1
+while IFS=$'\t' read -r _ _ window command; do
+  [ -n "$window" ] || continue
+  if [ "$first" -eq 1 ]; then
+    tmux new-session -d -s "$session_name" -n "$window"
+    first=0
+  else
+    tmux new-window -t "${session_name}:" -n "$window"
+  fi
+  if [ -n "$command" ]; then
+    tmux send-keys -t "${session_name}:${window}" "$command" C-m
+  fi
+done <<< "$rows"
+
+printf 'tmux attach -t %s\n' "$session_name"
