@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "description": "Evaluation runs: controller and worker panes",
+  "session": "eval",
+  "windows": [
+    {
+      "name": "runs",
+      "command": "cd ${EVAL_RUNS_DIR:-$HOME/eval-runs} && exec ${SHELL:-/bin/sh}"
+    },
+    {
+      "name": "watch",
+      "command": "watch -n 5 'ls -lt ${EVAL_RUNS_DIR:-$HOME/eval-runs}'"
+    }
+  ]
+}
