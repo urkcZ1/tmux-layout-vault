@@ -28,3 +28,8 @@ plan=$(bash "${repo_root}/bin/tmux-up" --layout base --dry-run)
 printf '%s\n' "$plan" | grep -q 'tmux new-session -d -s' || fail "dry-run missing new-session"
 printf '%s\n' "$plan" | grep -q 'tmux attach -t' || fail "dry-run missing attach"
 pass "builds dry-run plan"
+
+if bash "${repo_root}/bin/tmux-up" --layout base --session 'bad name' --dry-run 2>/dev/null; then
+  fail "invalid session accepted"
+fi
+pass "rejects invalid session"
